@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Athanor",
+  "short_name": "Athanor",
+  "description": "Annota i condizionamenti che scattano, guarda quanto li superi, tieni il ritmo degli esercizi.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c2a35",
+  "theme_color": "#1c2a35",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Esercizi", "url": "./#esercizi" },
+    { "name": "Diario", "url": "./#diario" }
+  ]
+}

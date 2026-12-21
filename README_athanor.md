@@ -1,11 +1,11 @@
 # Athanor — Setup Supabase
 
-Athanor è una web app (singolo file `athanor.html`) per la crescita personale e la trasformazione interiore, con autenticazione e database su **Supabase**.
+Athanor è una web app (`public/index.html`, installabile come PWA) per la crescita personale e la trasformazione interiore, con autenticazione e database su **Supabase**.
 
 L'app funziona in due modalità:
 
 - **Demo (locale)** — senza configurazione: i dati restano in memoria e si azzerano al refresh. Utile per provare subito.
-- **Cloud (Supabase)** — con login Google/Apple: voci del diario, blocchi e progressi vengono salvati su Postgres e sincronizzati su ogni dispositivo.
+- **Cloud (Supabase)** — con account email: voci del diario, blocchi e progressi vengono salvati su Postgres e sincronizzati su ogni dispositivo.
 
 ---
 
@@ -17,22 +17,21 @@ L'app funziona in due modalità:
 ## 2. Esegui lo schema del database
 
 1. Nel pannello Supabase apri **SQL Editor → New query**.
-2. Incolla l'intero contenuto di `athanor_supabase_schema.sql` e premi **Run**.
+2. Incolla ed esegui (**Run**), in quest'ordine: `athanor_supabase_schema.sql`, `athanor_supabase_schema_v2.sql`, `athanor_supabase_schema_v3.sql`.
 
 Questo crea le tabelle `profiles`, `blocks`, `entries`, le policy di **Row Level Security** (ogni utente vede solo i propri dati), il trigger che genera il profilo alla registrazione e la view `opera_progress`.
 
-## 3. Abilita il login Google e Apple
+## 3. Abilita l'accesso con email
 
-1. **Authentication → Providers → Google**: attivalo e inserisci Client ID e Secret (da Google Cloud Console → OAuth consent screen + credenziali).
-2. **Authentication → Providers → Apple**: attivalo e inserisci le credenziali Apple (Services ID, Team ID, Key). *Opzionale per iniziare — puoi attivare solo Google.*
-3. **Authentication → URL Configuration**: in *Site URL* e *Redirect URLs* inserisci l'indirizzo dove ospiti l'app (es. `http://localhost:5500` in locale, o il tuo dominio).
+1. **Authentication → Sign In / Providers → Email**: lascialo attivo e disattiva **Confirm email**. Il servizio email incluso in Supabase serve solo per le prove; per riattivare la conferma e recuperare le password configura prima un SMTP tuo.
+2. **Authentication → URL Configuration**: in *Site URL* inserisci l'indirizzo dove ospiti l'app.
 
 ## 4. Inserisci le credenziali nell'app
 
 1. In Supabase apri **Project Settings → API** e copia:
    - **Project URL** (es. `https://abcdxyz.supabase.co`)
    - **anon / public key** (la chiave pubblica — sicura lato client)
-2. Apri `athanor.html`, trova in cima allo `<script>` queste due righe e sostituisci i placeholder:
+2. Apri `public/index.html`, trova in cima allo `<script>` queste due righe e sostituisci i placeholder:
 
    ```js
    const SUPABASE_URL      = "INSERISCI_QUI_IL_TUO_SUPABASE_URL";
@@ -43,20 +42,26 @@ Questo crea le tabelle `profiles`, `blocks`, `entries`, le policy di **Row Level
 
 ## 5. Avvia l'app
 
-Apri `athanor.html` da un piccolo server locale (necessario per il redirect OAuth), ad esempio:
+Apri `index.html` da un piccolo server locale, ad esempio:
 
 ```bash
 # Python
-python -m http.server 5500
+python -m http.server 5500 -d public
 # oppure Node
-npx serve .
+npx serve public
 ```
 
-Poi visita `http://localhost:5500/athanor.html`. Vedrai la schermata di login. Dopo l'accesso, l'onboarding crea il primo percorso e ogni voce del diario viene salvata nel cloud.
+Poi visita `http://localhost:5500/`. Vedrai la schermata di login. Dopo l'accesso, l'onboarding crea il primo percorso e ogni voce del diario viene salvata nel cloud.
 
-Se apri il file direttamente (doppio click, senza server) o non hai configurato Supabase, l'app parte automaticamente in **modalità demo**.
+Se apri il file direttamente (doppio click, senza server) o non hai configurato Supabase, scegli **Prova senza account**.
 
 ---
+
+## PWA
+
+Il sito è la cartella `public/`. Su Netlify collega il repository GitHub (le impostazioni sono in `netlify.toml`); poi basta `push.bat` per pubblicare. In alternativa trascina `public/` su Netlify. Si installa da **Tu → Installa l'app** (Android, desktop) o da Safari → Condividi → Aggiungi alla schermata Home (iPhone). Offline l'app si apre, ma i dati richiedono la connessione.
+
+Controllo della logica: `node test.mjs`.
 
 ## Struttura dati
 
@@ -64,7 +69,10 @@ Se apri il file direttamente (doppio click, senza server) o non hai configurato 
 |------------|---------------------------------------------------------------------------|
 | `profiles` | Un profilo per utente: nome, obiettivo, tempo giornaliero, streak, metriche |
 | `blocks`   | Blocchi interiori, ciascuno in una fase alchemica: `nigredo` (nero) → `albedo` (bianco) → `rubedo` (rosso) |
-| `entries`  | Voci del Diario Alchemico: evento, emozione, intensità, interpretazione, trasmutazione, azione, parole chiave |
+| `entries`  | Voci del Diario Alchemico: evento, emozione, intensità, interpretazione, trasmutazione, azione; `outcome` = `caduto` / `visto` / `superato` |
+| `meetings` | Incontri creati dall'admin |
+| `assigned_exercises`, `assigned_logs` | Esercizi assegnati (con `times_per_day`) e spunte per persona e giorno |
+| `habit_exercises`, `habit_logs` | Pratiche personali (con `times_per_day`) e spunte giornaliere |
 
 La view `opera_progress` calcola la percentuale dell'**Opera Alchemica** combinando l'avanzamento dei blocchi (65%) e l'attività sul diario (35%).
 

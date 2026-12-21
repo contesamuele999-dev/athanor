@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Athanor</title>
+<meta name="description" content="Annota i condizionamenti che scattano, guarda quanto li superi, tieni il ritmo degli esercizi.">
+<!-- stesso colore dello sfondo: nessuna barra visibile in alto -->
+<meta name="theme-color" content="#1c2a35">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Athanor">
+<style>
+/* Piombo come fondo; i tre colori dell'Opera (nero, bianco, rosso) sono gli esiti
+   di un condizionamento; l'oro segna il lavoro fatto. */
+:root{
+  --piombo:#1c2a35; --piombo-2:#263845; --piombo-3:#3a5162;
+  --nero:#090c0f; --bianco:#f3eee4; --rosso:#c8452f; --oro:#dcb35c;
+  --testo:#f3eee4; --testo-2:#b3c1ca; --errore:#ffb3a3;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Noto Serif",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --nav:62px;
+  --top:env(safe-area-inset-top,0px); --bot:env(safe-area-inset-bottom,0px);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{background:var(--piombo);color-scheme:dark;-webkit-text-size-adjust:100%}
+body{font:16px/1.45 var(--sans);color:var(--testo);min-height:100dvh;overflow-x:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;touch-action:manipulation;text-align:inherit}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--oro);outline-offset:2px}
+svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+main{max-width:640px;margin:0 auto;
+  padding:calc(18px + var(--top)) max(18px,env(safe-area-inset-right)) calc(var(--nav) + var(--bot) + 90px) max(18px,env(safe-area-inset-left))}
+h1{font:500 29px/1.15 var(--serif);text-wrap:balance}
+h2{font:500 21px/1.2 var(--serif)}
+.dim{color:var(--testo-2);font-size:14.5px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+section{margin-top:34px}
+section>.head{margin-bottom:6px}
+.cap{text-transform:lowercase}.cap::first-letter{text-transform:uppercase}
+
+/* navigazione */
+nav{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;background:var(--piombo-2);
+  padding:0 env(safe-area-inset-right) var(--bot) env(safe-area-inset-left)}
+nav a{flex:1;height:var(--nav);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  text-decoration:none;font-size:12px;color:var(--testo-2)}
+nav svg{width:23px;height:23px}
+nav a[aria-current]{color:var(--oro)}
+
+/* bottoni */
+.btn{display:block;width:100%;min-height:50px;padding:12px 18px;border-radius:12px;background:var(--oro);color:#1d1503;font-weight:650;text-align:center}
+.btn:active{filter:brightness(.9)} .btn:disabled{opacity:.5}
+.btn.quiet{background:var(--piombo-2);color:var(--testo)}
+.link{color:var(--oro);font-weight:600;min-height:44px;white-space:nowrap}
+.link.danger{color:var(--errore)}
+
+/* righe */
+.list{list-style:none}
+.list>li{border-bottom:1px solid var(--piombo-3)}
+.list>li:last-child{border-bottom:0}
+.row{display:flex;align-items:center;gap:10px;min-height:66px;padding:8px 0}
+.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+button.grow,button.row{min-height:48px}
+button.row{width:100%}
+.name{font-weight:600}
+
+/* dischi esito: la griglia nero / bianco / rosso */
+.cols{display:flex;gap:10px;font-size:12.5px;color:var(--testo-2);align-items:end}
+.cols span{width:52px;text-align:center}
+.disc{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:18px;
+  font-variant-numeric:tabular-nums}
+.caduto{background:var(--nero);color:#fff}.visto{background:var(--bianco);color:#14202a}.superato{background:var(--rosso);color:#fff}
+.disc svg{width:20px;height:20px;opacity:.75}
+.disc:active{transform:scale(.9)}
+.dot{flex:none;display:inline-block;width:14px;height:14px;border-radius:50%}
+.pop{animation:pop .38s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.7)}to{transform:none}}
+
+/* spunte */
+.ex{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0}
+.ex .grow{flex:1 1 150px}
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.check{width:46px;height:46px;border-radius:12px;border:2px solid var(--piombo-3);display:grid;place-items:center;color:transparent}
+.check svg{width:22px;height:22px;stroke-width:3}
+.check[aria-pressed=true]{background:var(--oro);border-color:var(--oro);color:#1d1503}
+.late{color:var(--errore)}
+
+/* chip = radio nativi */
+fieldset{border:0}
+.field{margin-bottom:18px;display:block}
+.field>span,legend{display:block;font-weight:600;font-size:14.5px;margin-bottom:7px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative;display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 15px;border-radius:22px;background:var(--piombo-3);cursor:pointer}
+.chip input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.chip:has(input:checked){background:var(--oro);color:#1d1503;font-weight:600}
+.chip:has(input:focus-visible){outline:2px solid var(--oro);outline-offset:2px}
+.seg{display:flex;background:var(--piombo-2);border-radius:12px;padding:4px;margin-bottom:18px}
+.seg button{flex:1;min-height:42px;border-radius:9px;text-align:center;color:var(--testo-2)}
+.seg button[aria-pressed=true]{background:var(--piombo-3);color:var(--testo);font-weight:600}
+
+input:not([type=radio],[type=checkbox],[type=range]),textarea,select{width:100%;min-width:0;min-height:48px;padding:11px 14px;border-radius:10px;
+  border:1px solid var(--piombo-3);background:var(--piombo);font-size:16px}
+textarea{resize:vertical;min-height:76px;display:block}
+input[type=range]{width:100%;height:44px;accent-color:var(--oro)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+summary{min-height:44px;display:flex;align-items:center;color:var(--oro);font-weight:600;cursor:pointer}
+
+/* scheda dal basso */
+dialog{margin:auto auto 0;width:100%;max-width:640px;max-height:calc(100dvh - 24px - var(--top));border:0;color:var(--testo);
+  background:var(--piombo-2);border-radius:20px 20px 0 0;overflow-y:auto;overscroll-behavior:contain}
+dialog::backdrop{background:rgba(6,10,14,.65)}
+dialog[open]{animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+dialog .head{position:sticky;top:0;z-index:1;background:var(--piombo-2);padding:12px 18px;margin:0}
+dialog .body{padding:4px 18px}
+dialog footer{position:sticky;bottom:0;background:var(--piombo-2);padding:10px 18px calc(14px + var(--bot))}
+dialog h2:focus{outline:none}
+.err{color:var(--errore);margin-bottom:10px}
+
+/* messaggi */
+#toast{position:fixed;z-index:6;left:12px;right:12px;bottom:calc(var(--nav) + var(--bot) + 12px);max-width:560px;margin:0 auto;
+  display:flex;align-items:center;gap:6px;background:var(--bianco);color:#14202a;border-radius:14px;padding:4px 8px 4px 16px;min-height:52px;
+  box-shadow:0 8px 28px rgba(0,0,0,.4);transition:transform .2s,opacity .2s,visibility .2s}
+#toast.off{opacity:0;visibility:hidden;transform:translateY(16px)}
+#toast span{flex:1;font-size:15px;overflow-wrap:anywhere}
+#toast button{color:#7b4c00;font-weight:700;min-height:44px;padding:0 8px;font-size:15px}
+.note{background:var(--piombo-2);border-radius:12px;padding:14px 16px;margin-bottom:18px}
+
+/* opera */
+.stack{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;margin:12px 0 6px;background:var(--piombo-3)}
+.stack i{min-width:6px}
+.phases{display:flex;gap:6px;margin-top:10px}
+.phases button{flex:1;min-height:46px;border-radius:10px;background:var(--piombo-2);display:flex;align-items:center;justify-content:center;gap:7px;font-size:14.5px;color:var(--testo-2)}
+.phases button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--oro);color:var(--testo);font-weight:600}
+.block{padding:20px 0}
+/* schemi */
+.weeks{display:flex;align-items:flex-end;gap:8px;height:130px;margin-top:14px}
+.weeks>div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;height:100%}
+.weeks i{display:block;border-radius:3px}
+.weeks small{text-align:center;color:var(--testo-2);font-size:12px;margin-top:4px;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px}
+.legend span{display:flex;align-items:center;gap:7px}
+.bar{display:grid;grid-template-columns:104px 1fr 28px;gap:10px;align-items:center;min-height:34px}
+.bar b{height:10px;border-radius:5px;background:var(--oro)}
+.bar em{font-style:normal;text-align:right;color:var(--testo-2)}
+.cloud{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;font-family:var(--serif);margin-top:10px}
+dl.stats{display:grid;grid-template-columns:1fr auto;gap:12px 16px}
+dl.stats dd{font:500 21px/1.2 var(--serif);color:var(--oro);text-align:right}
+.hero{min-height:calc(100dvh - 60px - var(--top) - var(--bot));display:flex;flex-direction:column;justify-content:center;gap:16px}
+.hero img{width:92px;height:92px;border-radius:22px}
+body.bare main{padding-bottom:calc(30px + var(--bot))}
+body.bare #toast{bottom:calc(16px + var(--bot))}
+
+@media(min-width:900px){
+  nav{top:0;right:auto;width:200px;flex-direction:column;padding:26px 12px;gap:4px}
+  nav a{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;height:48px;padding:0 14px;border-radius:10px;font-size:16px}
+  nav a[aria-current]{background:var(--piombo)}
+  body:not(.bare) main,body:not(.bare) #toast{translate:100px 0}
+  main{max-width:660px;padding-top:40px}
+  main.wide{max-width:980px}
+  main.wide .split{display:grid;grid-template-columns:1fr 1fr;gap:0 56px}
+  #toast,body.bare #toast{bottom:24px}
+  dialog{margin:auto;border-radius:20px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="bare">
+<main id="main"></main>
+<nav id="nav" aria-label="Sezioni" hidden></nav>
+<div id="toast" class="off" role="status"></div>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+"use strict";
+/* ============================ CONFIGURAZIONE ============================
+   URL e chiave ANON pubblica (Project Settings > API). Mai la service_role key. */
+const SUPABASE_URL      = "https://rghyyaganebjifhicfed.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_ZNUyRPX1XvcyqLhIRBURiQ_EI7FR-gY";
+const sb = window.supabase && SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length>20
+  ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{flowType:"pkce",detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}})
+  : null;
+
+/* ============================ COSTANTI ============================ */
+const EMOTIONS=["rabbia","paura","tristezza","vergogna","gioia","frustrazione","ansia"];
+const IDEAS=["procrastinazione","paura del giudizio","ansia","autostima","rabbia","bisogno di approvazione","relazioni difficili"];
+const OUT={
+  caduto:{l:"Caduto",d:"ha deciso lui",i:'<path d="M12 6v12M7 13l5 5 5-5"/>'},
+  visto:{l:"Visto",d:"me ne sono accorto",i:'<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>'},
+  superato:{l:"Superato",d:"ho scelto altro",i:'<path d="M12 18V6M7 11l5-5 5 5"/>'},
+};
+const PHASES=[
+  {k:"nigredo",l:"Nigredo",c:"caduto",d:"Nero: riconoscere e nominare ciò che prima era inconscio."},
+  {k:"albedo",l:"Albedo",c:"visto",d:"Bianco: comprendere da dove viene lo schema e cosa significa."},
+  {k:"rubedo",l:"Rubedo",c:"superato",d:"Rosso: agire da un luogo nuovo, la trasformazione è compiuta."},
+];
+const QUOTES=[
+  ["Ciò che resiste, persiste; ciò che accogli, si trasforma.","Carl Jung (parafrasi)"],
+  ["La via d'uscita è attraverso.","Robert Frost"],
+  ["Conosci te stesso.","Oracolo di Delfi"],
+  ["L'oro non si trova: si raffina nel fuoco.","Athanor"],
+];
+const ico=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const CHECK=ico('<path d="M5 12l5 5L20 6"/>');
+const NAV=[
+  ["oggi","Oggi",'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>'],
+  ["esercizi","Esercizi",'<path d="M4 12l5 5L20 6"/>'],
+  ["opera","Opera",'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9"/>'],
+  ["diario","Diario",'<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>'],
+  ["tu","Tu",'<circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4.5-5 7-5s6 1 7 5"/>'],
+];
+
+/* ============================ LOGICA PURA (verificata da test.mjs) ============================ */
+/*<pure>*/
+const ymd=(d=new Date())=>{d=new Date(d);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
+const addDays=(n,d=new Date())=>{d=new Date(d);d.setDate(d.getDate()+n);return d;};
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+/* giorni consecutivi con almeno un segno; oggi ancora vuoto non interrompe la serie */
+function streak(days,now=new Date()){
+  let d=days.has(ymd(now))?now:addDays(-1,now),n=0;
+  while(days.has(ymd(d))){n++;d=addDays(-1,d);}
+  return n;
+}
+function tally(entries,since=0){
+  const t={caduto:0,visto:0,superato:0,tot:0};
+  for(const e of entries) if(e.outcome&&new Date(e.created_at)>=since){t[e.outcome]++;t.tot++;}
+  return t;
+}
+const daysLeft=(due,now=new Date())=>due?Math.round((new Date(due+"T12:00")-new Date(ymd(now)+"T12:00"))/864e5):null;
+function words(texts){
+  const c={};
+  for(const t of texts) for(const w of new Set((t.toLowerCase().match(/\p{L}{6,}/gu)||[]))) c[w]=(c[w]||0)+1;
+  return Object.entries(c).sort((a,b)=>b[1]-a[1]);
+}
+/*</pure>*/
+
+/* ============================ STATO ============================ */
+const state={uid:null,role:"viandante",name:"Viandante",goal:"",ready:false,oldDb:false,
+  blocks:[],entries:[],meetings:[],assigned:[],habits:[],logs:[],people:[]};
+const ui={exTab:"miei",diTab:"voci",limit:50,pop:null,install:null};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const newId=()=>crypto.randomUUID?crypto.randomUUID()
+  :"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
+const isAdmin=()=>state.role==="admin";
+const canAssign=()=>isAdmin()||state.role==="conduttore";   /* il conduttore assegna esercizi al suo gruppo */
+const ROLES={viandante:"Viandante",conduttore:"Conduttore",admin:"Admin"};
+const cloud=()=>sb&&state.uid;
+const fmt=(d,o)=>new Intl.DateTimeFormat("it-IT",o).format(new Date(d));
+const hour=d=>fmt(d,{hour:"2-digit",minute:"2-digit"});
+const blockName=id=>state.blocks.find(b=>b.id===id)?.name;
+const times=x=>x.times_per_day||1;
+const free=x=>x.times_per_day===0; /* all'occorrenza: nessun obiettivo giornaliero */
+const plural=(n,a,b)=>n+" "+(n===1?a:b);
+
+let tt;
+function toast(msg,actions=[]){
+  const t=$("toast");t.innerHTML=`<span>${esc(msg)}</span>`;
+  for(const [label,fn] of actions){const b=document.createElement("button");b.textContent=label;b.onclick=()=>{t.classList.add("off");fn();};t.append(b);}
+  t.classList.remove("off");clearTimeout(tt);tt=setTimeout(()=>t.classList.add("off"),actions.length?6000:2600);
+}
+
+/* ============================ DATI ============================
+   Nello stato ci sono le righe del database così come sono. Senza account
+   (modalità prova) le stesse operazioni restano solo in memoria. */
+const schemaErr=e=>["PGRST204","PGRST205","42703","42P01","23502"].includes(e?.code);
+const explain=e=>schemaErr(e)?"Il database va aggiornato: esegui in Supabase gli script SQL fino a athanor_supabase_schema_v5.sql."
+  :navigator.onLine===false?"Sei senza connessione: non salvato.":"Non salvato: "+(e?.message||"riprova.");
+async function q(p){const {data,error}=await p;if(error)throw error;return data;}
+
+/* scritture rapide: prima lo schermo, poi il cloud, in ordine; se falliscono si torna indietro */
+let chain=Promise.resolve(),writes=0;
+function save(fn,undo){
+  writes++;
+  if(!cloud())return;
+  chain=chain.then(fn).catch(e=>{undo();render();toast(explain(e));});
+}
+/* scritture dai moduli: aspetta la conferma, così in caso d'errore il testo non si perde */
+const LIST={blocks:"blocks",entries:"entries",meetings:"meetings",assigned_exercises:"assigned",habit_exercises:"habits"};
+async function put(table,row){
+  row.id||=newId();
+  if(cloud()){await chain;await q(sb.from(table).upsert(row));}
+  writes++;
+  const l=state[LIST[table]],i=l.findIndex(x=>x.id===row.id);
+  if(i<0)l.unshift({created_at:new Date().toISOString(),...row});else l[i]={...l[i],...row};
+}
+async function del(table,id){
+  if(cloud()){await chain;await q(sb.from(table).delete().eq("id",id));}
+  writes++;
+  state[LIST[table]]=state[LIST[table]].filter(x=>x.id!==id);
+}
+
+let loadedAt=0;
+/* ponytail: PostgREST restituisce max 1000 righe per richiesta; si leggono le più recenti. Paginare se lo storico cresce oltre. */
+async function load(){
+  const uid=state.uid,w=writes,since=ymd(addDays(-120));
+  let old=false;
+  const soft=p=>q(p).catch(e=>{if(schemaErr(e)){old=true;return [];}throw e;});
+  const [prof,blocks,entries,meetings,assigned,habits,hl,al,people]=await Promise.all([
+    q(sb.from("profiles").select("*").eq("id",uid).maybeSingle()),
+    q(sb.from("blocks").select("*").eq("user_id",uid).order("created_at",{ascending:false})),
+    q(sb.from("entries").select("*").eq("user_id",uid).order("created_at",{ascending:false})),
+    soft(sb.from("meetings").select("*").order("starts_at",{ascending:false})),
+    soft(sb.from("assigned_exercises").select("*").order("created_at",{ascending:false})),
+    soft(sb.from("habit_exercises").select("*").eq("user_id",uid).eq("active",true).order("created_at",{ascending:false})),
+    soft(sb.from("habit_logs").select("*").eq("user_id",uid).gte("log_date",since).order("log_date",{ascending:false})),
+    soft(sb.from("assigned_logs").select("*").gte("log_date",since).order("log_date",{ascending:false})),
+    soft(sb.from("profiles").select("id,display_name,role,conductor_id").order("display_name")),
+  ]);
+  loadedAt=Date.now();
+  if(w!==writes)return;                       // nel frattempo hai segnato qualcosa: lo schermo è più aggiornato
+  Object.assign(state,{blocks,entries,meetings,assigned,habits,oldDb:old,people,
+    role:prof?.role||"viandante",name:prof?.display_name||"Viandante",goal:prof?.goal||"",ready:!!prof?.onboarded,
+    logs:[...hl.map(l=>({ex:l.habit_id,user:l.user_id,date:l.log_date,n:l.count??(l.done?1:0)})),
+          ...al.map(l=>({ex:l.exercise_id,user:l.user_id,date:l.log_date,n:l.count}))]});
+  sortBlocks();
+}
+/* i condizionamenti che scattano di più stanno in cima; l'ordine cambia solo al caricamento */
+function sortBlocks(){
+  const c={};state.entries.forEach(e=>c[e.block_id]=(c[e.block_id]||0)+1);
+  state.blocks.sort((a,b)=>(a.phase==="rubedo")-(b.phase==="rubedo")||(c[b.id]||0)-(c[a.id]||0));
+}
+function seed(){
+  const at=(d,h)=>{const x=addDays(d);x.setHours(h,20,0,0);return x.toISOString();};
+  const b=i=>state.blocks[i%state.blocks.length].id;
+  const e=(i,outcome,d,h,x={})=>({id:newId(),block_id:b(i),outcome,event:"",created_at:at(d,h),...x});
+  state.entries=[
+    e(0,"superato",-1,18),e(1,"visto",-1,10),
+    e(0,"caduto",-3,11,{event:"Riunione di lavoro: non ho preso la parola.",emotion:"paura",intensity:7,interpretation:"Temo il giudizio degli altri sulle mie idee.",action:"Domani interverrò almeno una volta."}),
+    e(1,"caduto",-5,16,{event:"Ho rimandato di nuovo un progetto importante.",emotion:"frustrazione",intensity:6,transmutation:"Posso agire anche in modo imperfetto."}),
+    e(0,"visto",-9,21),e(0,"superato",-12,15),e(1,"caduto",-13,9),
+    e(0,"caduto",-20,20,{event:"Un commento di un amico mi ha ferito.",emotion:"tristezza",intensity:5,interpretation:"Cerco conferme e temo il giudizio."}),
+  ];
+  state.meetings=[{id:newId(),title:"Laboratorio: l'Ombra di Jung",description:"Esplorare la parte rimossa di sé.",starts_at:at(2,19),duration:90,location:"Online"}];
+  state.assigned=[
+    {id:newId(),user_id:null,title:"Dialogo con l'Ombra",description:"Scrivi una lettera alla parte di te che giudichi di più.",level:"Livello 2",minutes:20,times_per_day:1,due_date:ymd(addDays(5))},
+    {id:newId(),user_id:null,title:"Pausa di presenza",description:"Tre respiri prima di rispondere.",level:"Livello 1",minutes:2,times_per_day:3,due_date:ymd(addDays(3))},
+  ];
+  state.habits=[{id:newId(),title:"Annotare una gratitudine",note:"Prima di dormire.",times_per_day:1}];
+  state.people=[{id:"u1",display_name:"Marco"},{id:"u2",display_name:"Sofia"}];
+}
+
+/* ============================ ESERCIZI: conteggi ============================ */
+const countOf=(ex,date=ymd(),user=state.uid)=>state.logs.find(l=>l.ex===ex&&l.date===date&&l.user===user)?.n||0;
+const mine=()=>state.assigned.filter(a=>!a.user_id||a.user_id===state.uid);
+const expired=a=>daysLeft(a.due_date)!==null&&daysLeft(a.due_date)<0;
+const todo=()=>[...mine().filter(a=>!expired(a)),...state.habits];
+
+function tick(id,delta){
+  const habit=state.habits.find(h=>h.id===id),x=habit||state.assigned.find(a=>a.id===id),date=ymd(),user=state.uid;
+  let l=state.logs.find(l=>l.ex===id&&l.date===date&&l.user===user);
+  if(!l)state.logs.push(l={ex:id,date,user,n:0});
+  const n=clamp(l.n+delta,0,free(x)?20:times(x)),d=n-l.n;
+  if(!d)return;
+  l.n=n;
+  save(()=>q(habit
+      ?sb.from("habit_logs").upsert({habit_id:id,user_id:user,log_date:date,count:n,done:n>0},{onConflict:"habit_id,log_date"})
+      :sb.from("assigned_logs").upsert({exercise_id:id,user_id:user,log_date:date,count:n},{onConflict:"exercise_id,user_id,log_date"})),
+    ()=>l.n-=d);
+  render();
+  if(d>0&&!free(x)&&n===times(x))toast(x.title+": completato per oggi");
+}
+
+/* ============================ CONDIZIONAMENTI: un tocco ============================ */
+function log(blockId,outcome){
+  const e={id:newId(),block_id:blockId,outcome,event:"",created_at:new Date().toISOString()};
+  const drop=()=>state.entries=state.entries.filter(x=>x.id!==e.id);
+  state.entries.unshift(e);
+  save(()=>q(sb.from("entries").insert({...e,user_id:state.uid})),drop);
+  ui.pop=blockId+outcome;render();ui.pop=null;
+  const bn=blockName(blockId);toast(bn[0].toUpperCase()+bn.slice(1)+": "+OUT[outcome].l.toLowerCase(),[
+    ["Annulla",()=>{drop();save(()=>q(sb.from("entries").delete().eq("id",e.id)),()=>state.entries.unshift(e));render();}],
+    ["Dettagli",()=>{const cur=state.entries.find(x=>x.id===e.id);if(cur)entrySheet(cur);}]]);
+}
+function setPhase(id,phase){
+  const b=state.blocks.find(x=>x.id===id),old=b.phase;
+  if(old===phase)return;
+  b.phase=phase;
+  save(()=>q(sb.from("blocks").update({phase}).eq("id",id)),()=>b.phase=old);
+  render();
+  if(phase==="rubedo")toast(b.name+": trasformato");
+}
+
+/* ============================ SCHEDE (nuovo / modifica) ============================ */
+function sheet({title,body,submit="Salva",onSave,onDelete,sure}){
+  const d=$("dlg");
+  d.innerHTML=`<form novalidate><div class="head"><h2 id="dlg-t" tabindex="-1" autofocus>${esc(title)}</h2><button type="button" class="link" data-x>Chiudi</button></div>
+    <div class="body">${body}${onDelete?'<button type="button" class="link danger" data-del>Elimina</button>':""}</div>
+    <footer><p class="err" role="alert" hidden></p><button class="btn">${esc(submit)}</button></footer></form>`;
+  const f=d.querySelector("form"),err=f.querySelector(".err"),btn=f.querySelector(".btn");
+  const run=async fn=>{
+    btn.disabled=true;err.hidden=true;
+    try{await fn();d.close();render();return true;}
+    catch(e){console.error(e);err.textContent=explain(e);err.hidden=false;}
+    finally{btn.disabled=false;}
+  };
+  f.querySelector("[data-x]").onclick=()=>d.close();
+  f.onsubmit=e=>{
+    e.preventDefault();
+    const bad=f.querySelector(":invalid:not(fieldset)");
+    if(bad){err.textContent=(bad.closest(".field")?.querySelector("span,legend")?.textContent||"Un campo")+": "+bad.validationMessage;err.hidden=false;bad.focus();return;}
+    run(()=>onSave(Object.fromEntries(new FormData(f))));
+  };
+  if(onDelete)f.querySelector("[data-del]").onclick=()=>confirm(sure||"Eliminare definitivamente?")&&run(onDelete);
+  d.showModal();d.scrollTop=0;
+}
+const radios=(name,opts,val)=>`<div class="chips">${opts.map(([v,l])=>`<label class="chip"><input type="radio" name="${name}" value="${esc(v)}" ${String(v)===String(val??"")?"checked":""}>${l}</label>`).join("")}</div>`;
+const set=(legend,html)=>`<fieldset class="field"><legend>${legend}</legend>${html}</fieldset>`;
+const field=(label,html)=>`<label class="field"><span>${label}</span>${html}</label>`;
+const area=(name,v,ph="",rows=2)=>`<textarea name="${name}" rows="${rows}" placeholder="${esc(ph)}">${esc(v)}</textarea>`;
+const outOpts=Object.entries(OUT).map(([k,o])=>[k,`<i class="dot ${k}"></i>${o.l}`]);
+const timesField=v=>set("Quante volte al giorno",radios("times_per_day",[...[...new Set([1,2,3,4,5,6,8,10,v||1])].sort((a,b)=>a-b).map(n=>[n,n]),[0,"All'occorrenza"]],v??1));
+
+function blockSheet(b){
+  const fresh=IDEAS.filter(i=>!state.blocks.some(x=>x.name.toLowerCase()===i));
+  sheet({title:b?"Modifica condizionamento":"Nuovo condizionamento",
+    body:field("Nome",`<input name="name" required maxlength="80" value="${esc(b?.name)}" placeholder="Es. Dire sì per paura di deludere">`)
+      +(b?"":(fresh.length?`<div class="chips field">${fresh.map(i=>`<button type="button" class="chip" data-act="idea" data-id="${esc(i)}">${i}</button>`).join("")}</div>`:"")
+        +set("È appena scattato?",radios("outcome",[["","No"],...outOpts],""))),
+    onSave:async v=>{
+      const name=v.name.trim();if(!name)throw{message:"scrivi un nome."};
+      const row={id:b?.id||newId(),name,phase:b?.phase||"nigredo"};
+      if(cloud())row.user_id=state.uid;
+      await put("blocks",row);
+      if(v.outcome)log(row.id,v.outcome);else toast(b?"Modifiche salvate":"Condizionamento aggiunto");
+    },
+    onDelete:b&&(async()=>{await del("blocks",b.id);toast("Condizionamento eliminato");}),
+    sure:`Eliminare "${b?.name}"? Le annotazioni restano nel diario.`});
+}
+function entrySheet(e){
+  const isNew=!e;e||={outcome:"visto",block_id:state.blocks[0]?.id};
+  const deep=e.interpretation||e.transmutation||e.action;
+  sheet({title:isNew?"Nuova voce":"Dettagli della voce",
+    body:set("Condizionamento",radios("block_id",[...state.blocks.map(b=>[b.id,esc(b.name)]),["","Nessuno"]],e.block_id))
+      +set("Com'è andata",radios("outcome",[...outOpts,...(e.outcome?[]:[["","Non indicato"]])],e.outcome))
+      +field("Cosa è successo",area("event",e.event,"L'episodio, in poche parole"))
+      +set("Emozione",radios("emotion",[["","Nessuna"],...EMOTIONS.map(x=>[x,x])],e.emotion))
+      +field(`Intensità: <output>${e.intensity||5}</output> su 10`,`<input type="range" name="intensity" min="1" max="10" value="${e.intensity||5}" oninput="this.closest('.field').querySelector('output').value=this.value">`)
+      +`<details ${deep?"open":""}><summary>Approfondisci</summary>`
+      +field("Interpretazione",area("interpretation",e.interpretation,"Quale convinzione emerge da questo episodio?"))
+      +field("Trasmutazione",area("transmutation",e.transmutation,"Cosa diresti a un amico nella stessa situazione?"))
+      +field("Azione concreta",area("action",e.action,"Un gesto piccolo e reale"))+`</details>`,
+    onSave:async v=>{
+      const row={id:e.id||newId(),block_id:v.block_id||null,outcome:v.outcome||null,event:v.event.trim(),emotion:v.emotion||null,
+        intensity:v.emotion?+v.intensity:null,interpretation:v.interpretation.trim(),transmutation:v.transmutation.trim(),action:v.action.trim()};
+      if(cloud())row.user_id=state.uid;
+      await put("entries",row);toast("Voce salvata");
+    },
+    onDelete:isNew?null:async()=>{await del("entries",e.id);toast("Voce eliminata");}});
+}
+function habitSheet(h){
+  sheet({title:h?"Modifica pratica":"Nuova pratica",
+    body:field("Titolo",`<input name="title" required maxlength="120" value="${esc(h?.title)}" placeholder="Es. 5 minuti di respiro consapevole">`)
+      +timesField(h?.times_per_day)+field("Nota",area("note",h?.note,"Quando o come")),
+    onSave:async v=>{
+      const row={id:h?.id,title:v.title.trim(),note:v.note.trim(),times_per_day:+v.times_per_day};
+      if(cloud())row.user_id=state.uid;
+      await put("habit_exercises",row);toast(h?"Modifiche salvate":"Pratica creata");
+    },
+    onDelete:h&&(async()=>{await del("habit_exercises",h.id);toast("Pratica eliminata");}),
+    sure:"Eliminare la pratica e tutte le sue spunte?"});
+}
+function exerciseSheet(a){
+  sheet({title:a?"Modifica esercizio":"Nuovo esercizio",submit:a?"Salva":"Assegna esercizio",
+    body:field("Titolo",`<input name="title" required maxlength="120" value="${esc(a?.title)}" placeholder="Es. Scrittura riflessiva">`)
+      +field("Per chi",`<select name="user_id"><option value="">${isAdmin()?"Tutti":"Tutto il tuo gruppo"}</option>${state.people.map(p=>`<option value="${esc(p.id)}" ${p.id===a?.user_id?"selected":""}>${esc(p.display_name)}${p.id===state.uid?" (tu)":""}</option>`).join("")}</select>`)
+      +timesField(a?.times_per_day)
+      +field("Consegna",area("description",a?.description,"Cosa c'è da fare",3))
+      +`<div class="two">${field("Minuti",`<input type="number" inputmode="numeric" name="minutes" min="1" max="600" required value="${a?.minutes||10}">`)}
+        ${field("Scadenza",`<input type="date" name="due_date" value="${a?a.due_date||"":ymd(addDays(7))}">`)}</div>`
+      +set("Livello",radios("level",["Livello 1","Livello 2","Livello 3"].map(l=>[l,l]),a?.level||"Livello 1")),
+    onSave:async v=>{
+      const row={id:a?.id,title:v.title.trim(),user_id:v.user_id||null,times_per_day:+v.times_per_day,description:v.description.trim(),
+        minutes:+v.minutes,due_date:v.due_date||null,level:v.level};
+      if(!a&&cloud())row.created_by=state.uid;
+      await put("assigned_exercises",row);
+      ui.exTab="creati";location.hash="esercizi";toast(a?"Modifiche salvate":"Esercizio assegnato");
+    },
+    onDelete:a&&(async()=>{await del("assigned_exercises",a.id);toast("Esercizio eliminato");}),
+    sure:"Eliminare l'esercizio e tutte le spunte di chi l'ha svolto?"});
+}
+function meetingSheet(m){
+  sheet({title:m?"Modifica incontro":"Nuovo incontro",submit:m?"Salva":"Crea incontro",
+    body:field("Titolo",`<input name="title" required maxlength="120" value="${esc(m?.title)}" placeholder="Es. Laboratorio sull'Ombra">`)
+      +`<div class="two">${field("Data",`<input type="date" name="date" required value="${ymd(m?.starts_at||addDays(1))}">`)}
+        ${field("Ora",`<input type="time" name="time" required value="${m?hour(m.starts_at):"19:00"}">`)}
+        ${field("Minuti",`<input type="number" inputmode="numeric" name="duration" min="1" max="1440" required value="${m?.duration||90}">`)}
+        ${field("Luogo",`<input name="location" value="${esc(m?m.location:"Online")}">`)}</div>`
+      +field("Descrizione",area("description",m?.description,"Di cosa si parla")),
+    onSave:async v=>{
+      const row={id:m?.id,title:v.title.trim(),starts_at:new Date(v.date+"T"+v.time).toISOString(),duration:+v.duration,
+        location:v.location.trim()||"Online",description:v.description.trim()};
+      if(!m&&cloud())row.created_by=state.uid;
+      await put("meetings",row);location.hash="incontri";toast(m?"Modifiche salvate":"Incontro creato");
+    },
+    onDelete:m&&(async()=>{await del("meetings",m.id);toast("Incontro eliminato");}),
+    sure:"Eliminare l'incontro per tutti?"});
+}
+function profileSheet(){
+  sheet({title:"Il tuo profilo",
+    body:field("Nome",`<input name="name" required maxlength="60" value="${esc(state.name)}">`)+field("Obiettivo",area("goal",state.goal,"Cosa vuoi trasformare")),
+    onSave:async v=>{
+      const name=v.name.trim()||"Viandante",goal=v.goal.trim();
+      if(cloud())await q(sb.from("profiles").update({display_name:name,goal}).eq("id",state.uid));
+      writes++;Object.assign(state,{name,goal});toast("Profilo salvato");
+    }});
+}
+
+const roleLabel=p=>{const c=state.people.find(x=>x.id===p.conductor_id);return (ROLES[p.role]||ROLES.viandante)+(c?`, con ${esc(c.display_name)}`:"");};
+/* solo admin: ruolo e conduttore di una persona */
+function personSheet(p){
+  const cond=state.people.filter(x=>x.role==="conduttore"&&x.id!==p.id);
+  sheet({title:p.display_name,
+    body:set("Ruolo",radios("role",Object.entries(ROLES),p.role||"viandante"))
+      +field("Conduttore",`<select name="conductor_id"><option value="">Nessuno</option>${cond.map(c=>`<option value="${esc(c.id)}" ${c.id===p.conductor_id?"selected":""}>${esc(c.display_name)}</option>`).join("")}</select>`),
+    onSave:async v=>{
+      const row={role:v.role,conductor_id:v.conductor_id||null};
+      if(cloud()&&!(await q(sb.from("profiles").update(row).eq("id",p.id).select("id"))).length)
+        throw{message:"esegui athanor_supabase_schema_v5.sql in Supabase."};
+      writes++;Object.assign(p,row);toast("Salvato");
+    }});
+}
+
+/* ============================ SCHERMATE ============================ */
+const headRow=(h,btn="",tag="h2")=>`<div class="head"><${tag}>${h}</${tag}>${btn}</div>`;
+const act=(label,a,id="",cls="link")=>`<button type="button" class="${cls}" data-act="${a}" data-id="${esc(id)}">${label}</button>`;
+
+function exRow(x,admin){
+  const habit=state.habits.includes(x),n=countOf(x.id),t=free(x)?Math.min(n+1,20):times(x),left=daysLeft(x.due_date),meta=[];
+  if(free(x))meta.push("all'occorrenza");
+  if(!habit){
+    if(x.minutes)meta.push(x.minutes+" min");
+    if(left!==null)meta.push(left<0?`<span class="late">scaduto il ${fmt(x.due_date+"T12:00",{day:"numeric",month:"short"})}</span>`
+      :left===0?'<span class="late">scade oggi</span>':left===1?"scade domani":`scade tra ${left} giorni`);
+  }
+  const text=`<span class="name">${esc(x.title)}</span><br><span class="dim">${[esc(habit?x.note:x.description),meta.join(", ")].filter(Boolean).join("<br>")}</span>`;
+  const checks=expired(x)?"":`<div class="checks" role="group" aria-label="${esc(x.title)}: ${free(x)?plural(n,"volta","volte"):n+" di "+t}">${Array.from({length:t},(_,i)=>
+    `<button class="check ${ui.pop===x.id&&i===n-1?"pop":""}" data-act="tick" data-id="${x.id}" data-v="${i}" aria-pressed="${i<n}" aria-label="${esc(x.title)}, volta ${i+1}${free(x)?"":" di "+t}">${CHECK}</button>`).join("")}</div>`;
+  const editable=habit||admin&&(isAdmin()||x.created_by===state.uid);
+  return `<li class="ex">${editable?`<button class="grow" data-act="${habit?"editHabit":"editEx"}" data-id="${x.id}">${text}</button>`:`<div class="grow">${text}</div>`}${checks}</li>`;
+}
+const meetRow=m=>{
+  const text=`<span class="grow"><span class="name">${esc(m.title)}</span><br><span class="dim"><span class="cap">${fmt(m.starts_at,{weekday:"long",day:"numeric",month:"long"})}</span> alle ${hour(m.starts_at)}<br>${esc(m.location||"Online")}, ${m.duration||90} min${m.description?"<br>"+esc(m.description):""}</span></span>`;
+  return `<li>${isAdmin()?`<button class="row" data-act="editMeet" data-id="${m.id}">${text}</button>`:`<div class="row">${text}</div>`}</li>`;
+};
+const upcoming=()=>state.meetings.filter(m=>+new Date(m.starts_at)+(m.duration||90)*6e4>Date.now()).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));
+
+function scOggi(){
+  const start=new Date(ymd()+"T00:00"),list=todo(),goal=list.filter(x=>!free(x)),done=goal.reduce((s,x)=>s+Math.min(countOf(x.id),times(x)),0),tot=goal.reduce((s,x)=>s+times(x),0);
+  const next=upcoming()[0],quote=QUOTES[new Date().getDate()%QUOTES.length],used=state.entries.some(e=>e.outcome);
+  return `<h1 class="cap">${fmt(new Date(),{weekday:"long",day:"numeric",month:"long"})}</h1>
+  ${state.oldDb?'<p class="note" style="margin-top:16px">Il database va aggiornato: esegui nell\'SQL Editor di Supabase gli script fino a athanor_supabase_schema_v5.sql. Fino ad allora spunte e annotazioni rapide non si salvano.</p>':""}
+  <div class="split">
+  <section><div class="head" style="align-items:end"><h2>Cosa è scattato?</h2>${state.blocks.length?`<div class="cols" aria-hidden="true">${Object.values(OUT).map(o=>`<span>${o.l}</span>`).join("")}</div>`:""}</div>
+    <ul class="list">${state.blocks.map(b=>{
+      const t=tally(state.entries.filter(e=>e.block_id===b.id),start);
+      return `<li class="row"><button class="grow name" data-act="editBlock" data-id="${b.id}"><span class="cap" style="display:block">${esc(b.name)}</span></button>${Object.entries(OUT).map(([k,o])=>
+        `<button class="disc ${k} ${ui.pop===b.id+k?"pop":""}" data-act="log" data-id="${b.id}" data-v="${k}" aria-label="${esc(b.name)}: ${o.l}, oggi ${t[k]}">${t[k]||ico(o.i)}</button>`).join("")}</li>`;}).join("")}</ul>
+    ${state.blocks.length?"":'<p class="dim">Aggiungi il primo condizionamento che vuoi tenere d\'occhio.</p>'}
+    ${state.blocks.length&&!used?`<p class="dim" style="margin:8px 0">Tocca un disco quando scatta. ${Object.values(OUT).map(o=>`${o.l}: ${o.d}.`).join(" ")}</p>`:""}
+    ${act("Nuovo condizionamento","newBlock")}
+  </section>
+  <div><section>${headRow("Esercizi di oggi",tot?`<span class="dim">${done} di ${tot}</span>`:"")}
+    <ul class="list">${list.map(x=>exRow(x)).join("")}</ul>
+    ${list.length?"":`<p class="dim">Nessun esercizio per oggi.</p>${act("Nuova pratica","newHabit")}`}
+  </section>
+  <section>${headRow("Prossimo incontro",act(isAdmin()?"Gestisci":"Vedi tutti","go","incontri"))}
+    ${next?`<ul class="list">${meetRow(next)}</ul>`:'<p class="dim">Nessun incontro in programma.</p>'}</section></div>
+  </div>
+  <p class="dim" style="margin-top:34px;font-family:var(--serif)">«${quote[0]}» ${quote[1]}</p>`;
+}
+
+function scEsercizi(){
+  const admin=canAssign(),tab=admin?ui.exTab:"miei";
+  const seg=admin?`<div class="seg"><button data-act="exTab" data-id="miei" aria-pressed="${tab==="miei"}">Da fare</button><button data-act="exTab" data-id="creati" aria-pressed="${tab==="creati"}">Creati da te</button></div>`:"";
+  if(tab==="creati"){
+    const others=state.people.filter(p=>p.id!==state.uid),created=state.assigned.filter(a=>isAdmin()||a.created_by===state.uid);
+    return headRow("Esercizi",act("Nuovo esercizio","newEx"),"h1")+seg+(created.length?`<ul class="list">${created.map(a=>{
+      const t=times(a),left=daysLeft(a.due_date);
+      let prog;
+      if(a.user_id){let w=0;for(let i=0;i<7;i++)w+=countOf(a.id,ymd(addDays(-i)),a.user_id);prog=`Oggi ${countOf(a.id,ymd(),a.user_id)}${free(a)?"":" di "+t}, ultimi 7 giorni ${w}`;}
+      else prog=`Oggi completato da ${others.filter(p=>countOf(a.id,ymd(),p.id)>=t).length} su ${others.length}`;
+      return `<li><button class="row" data-act="editEx" data-id="${a.id}"><span class="grow"><span class="name">${esc(a.title)}</span><br>
+        <span class="dim">${esc(a.user_id?state.people.find(p=>p.id===a.user_id)?.display_name||"Viandante":"Tutti")}, ${free(a)?"all'occorrenza":plural(t,"volta","volte")+" al giorno"}${left===null?"":left<0?', <span class="late">scaduto</span>':left===0?", scade oggi":", scade tra "+plural(left,"giorno","giorni")}<br>${prog}</span></span><span class="link" style="display:grid;place-items:center">Modifica</span></button></li>`;}).join("")}</ul>`
+      :'<p class="dim">Non hai ancora assegnato esercizi.</p>');
+  }
+  const active=mine().filter(a=>!expired(a)),old=mine().filter(expired);
+  return headRow("Esercizi","","h1")+seg+`
+  ${headRow("Assegnati a te")}${active.length?`<ul class="list">${active.map(a=>exRow(a,admin)).join("")}</ul>`:'<p class="dim">Nessun esercizio attivo.</p>'}
+  <section>${headRow("Pratiche personali",act("Nuova pratica","newHabit"))}
+  ${state.habits.length?`<ul class="list">${state.habits.map(h=>exRow(h)).join("")}</ul>`:'<p class="dim">Crea una pratica e scegli quante volte ripeterla ogni giorno.</p>'}</section>
+  ${old.length?`<section>${headRow("Scaduti")}<ul class="list">${old.map(a=>exRow(a,admin)).join("")}</ul></section>`:""}`;
+}
+
+/* 65% avanzamento delle fasi, 35% attività nel diario (come la view opera_progress) */
+function operaPct(){
+  const b=state.blocks;if(!b.length)return 0;
+  const ph=b.reduce((s,x)=>s+PHASES.findIndex(p=>p.k===x.phase),0)/(b.length*2);
+  return Math.round((ph*.65+Math.min(state.entries.length/8,1)*.35)*100);
+}
+const stack=t=>`<div class="stack" aria-hidden="true">${Object.keys(OUT).map(k=>t[k]?`<i class="${k}" style="flex:${t[k]}"></i>`:"").join("")}</div>`;
+function scOpera(){
+  return headRow("Opera",act("Nuovo condizionamento","newBlock"),"h1")+`
+  <p class="dim">Trasformazione complessiva: ${operaPct()}%</p>
+  ${state.blocks.length?`<ul class="list">${state.blocks.map(b=>{
+    const t=tally(state.entries.filter(e=>e.block_id===b.id),addDays(-30)),p=PHASES.find(p=>p.k===b.phase)||PHASES[0];
+    return `<li class="block"><div class="head" style="margin:0"><h2 class="cap">${esc(b.name)}</h2>${act("Modifica","editBlock",b.id)}</div>
+      ${stack(t)}<p class="dim">${t.tot?`Superato ${plural(t.superato,"volta","volte")} su ${t.tot} negli ultimi 30 giorni`:"Nessuna annotazione negli ultimi 30 giorni"}</p>
+      <div class="phases" role="group" aria-label="Fase">${PHASES.map(x=>`<button data-act="phase" data-id="${b.id}" data-v="${x.k}" aria-pressed="${x===p}"><i class="dot ${x.c}"></i>${x.l}</button>`).join("")}</div>
+      <p class="dim" style="margin-top:8px">${p.d}</p></li>`;}).join("")}</ul>`:'<p class="dim" style="margin-top:14px">Aggiungi il primo condizionamento da trasformare.</p>'}`;
+}
+
+function scDiario(){
+  const seg=`<div class="seg"><button data-act="diTab" data-id="voci" aria-pressed="${ui.diTab==="voci"}">Voci</button><button data-act="diTab" data-id="schemi" aria-pressed="${ui.diTab==="schemi"}">Schemi</button></div>`;
+  const top=headRow("Diario",act("Nuova voce","newEntry"),"h1")+seg;
+  if(ui.diTab==="schemi")return top+schemi();
+  if(!state.entries.length)return top+'<p class="dim">Qui trovi tutto ciò che annoti da Oggi. Tocca una voce per aggiungere dettagli.</p>';
+  let day="",html="";
+  for(const e of state.entries.slice(0,ui.limit)){
+    const d=ymd(e.created_at);
+    if(d!==day){html+=`${day?"</ul></section>":""}<section style="margin-top:${day?26:0}px"><h2 class="cap">${d===ymd()?"Oggi":d===ymd(addDays(-1))?"Ieri":fmt(e.created_at,{weekday:"long",day:"numeric",month:"long"})}</h2><ul class="list">`;day=d;}
+    const bn=blockName(e.block_id),sub=[e.outcome&&OUT[e.outcome].l,e.emotion&&`${e.emotion} ${e.intensity}/10`,hour(e.created_at)].filter(Boolean).join(", ");
+    html+=`<li><button class="row" data-act="editEntry" data-id="${e.id}"><i class="dot ${e.outcome||""}" ${e.outcome?"":'style="border:2px solid var(--piombo-3)"'}></i><span class="grow"><span class="name cap" style="display:block">${esc(bn||e.event||"Voce")}</span>${bn&&e.event?`<span>${esc(e.event)}</span><br>`:""}<span class="dim">${sub}</span>${e.action?`<br><span class="dim">Azione: ${esc(e.action)}</span>`:""}</span></button></li>`;
+  }
+  return top+html+"</ul></section>"+(state.entries.length>ui.limit?act("Mostra altre voci","more","","btn quiet"):"");
+}
+function schemi(){
+  const weeks=[...Array(6)].map((_,i)=>{const to=addDays(-7*(5-i)),from=addDays(-6,to);
+    return{l:fmt(from,{day:"numeric",month:"numeric"}),t:tally(state.entries.filter(e=>ymd(e.created_at)>=ymd(from)&&ymd(e.created_at)<=ymd(to)))};});
+  const max=Math.max(1,...weeks.map(w=>w.t.tot)),all=tally(state.entries,addDays(-42));
+  const emo=Object.entries(state.entries.reduce((c,e)=>(e.emotion&&(c[e.emotion]=(c[e.emotion]||0)+1),c),{})).sort((a,b)=>b[1]-a[1]);
+  const ws=words(state.entries.map(e=>[e.event,e.interpretation,e.transmutation].join(" "))).slice(0,12);
+  const ints=state.entries.filter(e=>e.intensity).slice(0,30).reverse().map(e=>e.intensity);
+  return `<h2>Quanto li superi</h2>
+  <p class="dim">${all.tot?`Ultime 6 settimane: superati ${all.superato} su ${all.tot} (${Math.round(all.superato/all.tot*100)}%)`:"Annota da Oggi per vedere l'andamento."}</p>
+  ${all.tot?`<div class="weeks" role="img" aria-label="${weeks.map(w=>`settimana dal ${w.l}: ${w.t.caduto} caduti, ${w.t.visto} visti, ${w.t.superato} superati`).join("; ")}">${weeks.map(w=>`<div>${Object.keys(OUT).reverse().map(k=>w.t[k]?`<i class="${k}" style="height:${w.t[k]/max*78}%"></i>`:"").join("")}<small>${w.l}</small></div>`).join("")}</div>
+  <div class="legend dim">${Object.entries(OUT).map(([k,o])=>`<span><i class="dot ${k}"></i>${o.l}</span>`).join("")}</div>`:""}
+  <section><h2 style="margin-bottom:8px">Emozioni</h2>${emo.map(([e,n])=>`<div class="bar"><span class="cap">${e}</span><b style="width:${n/emo[0][1]*100}%"></b><em>${n}</em></div>`).join("")||'<p class="dim">Aggiungi l\'emozione nei dettagli di una voce.</p>'}</section>
+  ${ints.length>1?`<section><h2>Intensità</h2><p class="dim">Media ${(ints.reduce((a,b)=>a+b)/ints.length).toFixed(1).replace(".",",")} su 10, dalla voce più vecchia alla più recente</p>
+    <svg viewBox="0 0 300 80" width="100%" role="img" aria-label="Andamento: ${ints.join(", ")}" style="color:var(--oro);margin-top:8px"><polyline points="${ints.map((v,i)=>`${6+i*288/(ints.length-1)},${76-v*7}`).join(" ")}"/></svg></section>`:""}
+  ${ws.length?`<section><h2>Parole ricorrenti</h2><div class="cloud">${ws.map(([w,n])=>`<span style="font-size:${15+n/ws[0][1]*11}px">${esc(w)}</span>`).join("")}</div></section>`:""}`;
+}
+
+function scIncontri(){
+  const up=upcoming(),past=state.meetings.filter(m=>!up.includes(m)).sort((a,b)=>new Date(b.starts_at)-new Date(a.starts_at));
+  return headRow("Incontri",isAdmin()?act("Nuovo incontro","newMeet"):"","h1")
+   +(up.length?`<ul class="list">${up.map(meetRow).join("")}</ul>`:'<p class="dim">Nessun incontro in programma.</p>')
+   +(past.length?`<details style="margin-top:24px"><summary>Incontri passati (${past.length})</summary><ul class="list">${past.map(meetRow).join("")}</ul></details>`:"");
+}
+
+function scTu(){
+  const days=new Set([...state.entries.map(e=>ymd(e.created_at)),...state.logs.filter(l=>l.user===state.uid&&l.n>0).map(l=>l.date)]);
+  const t=tally(state.entries),ex=state.logs.filter(l=>l.user===state.uid).reduce((s,l)=>s+l.n,0);
+  const people=state.people.filter(p=>p.id!==state.uid);
+  const standalone=matchMedia("(display-mode:standalone)").matches||navigator.standalone;
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  return headRow(esc(state.name),act("Modifica","editProfile"),"h1")+`
+  ${state.goal?`<p style="font:19px/1.4 var(--serif);margin-bottom:26px">${esc(state.goal)}</p>`:""}
+  <dl class="stats"><dt>Giorni di fila</dt><dd>${streak(days)}</dd><dt>Condizionamenti superati</dt><dd>${t.superato} su ${t.tot}</dd>
+    <dt>Spunte negli ultimi 4 mesi</dt><dd>${ex}</dd><dt>Trasformati (Rubedo)</dt><dd>${state.blocks.filter(b=>b.phase==="rubedo").length} su ${state.blocks.length}</dd></dl>
+  <section style="display:grid;gap:10px">${act("Incontri","go","incontri","btn quiet")}
+  ${standalone?"":ui.install?act("Installa l'app","install","","btn quiet"):ios?'<p class="note" style="margin:0">Per installare l\'app: in Safari tocca Condividi, poi «Aggiungi alla schermata Home».</p>':""}
+  ${act(cloud()?"Esci dall'account":"Torna all'accesso","logout","","btn quiet")}</section>
+  ${isAdmin()?`<section>${headRow("Persone")}${people.length?`<ul class="list">${people.map(p=>`<li><button class="row" data-act="editPerson" data-id="${esc(p.id)}"><span class="grow"><span class="name">${esc(p.display_name)}</span><br><span class="dim">${roleLabel(p)}</span></span><span class="link" style="display:grid;place-items:center">Modifica</span></button></li>`).join("")}</ul>`:'<p class="dim">Nessun altro iscritto.</p>'}</section>`:""}
+  ${cloud()?"":'<p class="dim" style="margin-top:14px">Modalità prova: i dati spariscono quando chiudi o ricarichi.</p>'}`;
+}
+
+/* accesso, primo avvio, errore */
+const scLogin=()=>`<div class="hero"><img src="icons/icon-192.png" alt=""><h1 style="font-size:40px">Athanor</h1>
+  <p style="font-size:18px">Annota ciò che scatta. Guarda quanto lo superi.</p>
+  ${sb?`<form id="auth">
+    ${ui.signup?field("Nome",'<input name="name" required maxlength="60" autocomplete="name">'):""}
+    ${field("Email",'<input type="email" name="email" required autocomplete="username">')}
+    ${field(ui.signup?"Password (almeno 8 caratteri)":"Password",`<input type="password" name="password" required ${ui.signup?'minlength="8" autocomplete="new-password"':'autocomplete="current-password"'}>`)}
+    <p class="err" role="alert" hidden></p>
+    <button class="btn">${ui.signup?"Crea account":"Entra"}</button>
+    ${act(ui.signup?"Ho già un account":"Crea un account","signup","","link")}</form>`
+    :'<p class="note">Accesso non disponibile: controlla la connessione e ricarica.</p>'}
+  ${act("Prova senza account","demo","","btn quiet")}</div>`;
+const scStart=()=>`<form id="start"><h1>Quali condizionamenti vuoi osservare?</h1><p class="dim" style="margin:8px 0 22px">Scegline quanti vuoi. Potrai cambiarli quando vuoi.</p>
+  <div class="chips field">${IDEAS.map(i=>`<label class="chip"><input type="checkbox" name="b" value="${i}">${i}</label>`).join("")}</div>
+  ${field("Un altro, con parole tue",'<input name="own" maxlength="80" placeholder="Es. Dire sì per paura di deludere">')}
+  ${field("Cosa vuoi trasformare? (facoltativo)",'<input name="goal" maxlength="200" placeholder="Es. Smettere di cercare approvazione">')}
+  <button class="btn">Inizia</button></form>`;
+const scError=()=>`<div class="hero"><h1>Non riesco a raggiungere i tuoi dati</h1><p class="dim">Controlla la connessione. Se il problema resta, verifica che il progetto Supabase sia attivo.</p>${act("Riprova","retry","","btn")}</div>`;
+const scLoading=()=>'<p class="dim" role="status">Carico i tuoi dati…</p>';
+
+/* ============================ NAVIGAZIONE ============================ */
+const SCREENS={oggi:scOggi,esercizi:scEsercizi,opera:scOpera,diario:scDiario,incontri:scIncontri,tu:scTu};
+let mode="loading",shown="";
+function render(){
+  const bare={loading:scLoading,login:scLogin,start:scStart,error:scError}[mode];
+  const r=SCREENS[location.hash.slice(1)]?location.hash.slice(1):"oggi",m=$("main");
+  const f=document.activeElement?.dataset||{},key=f.act&&`[data-act="${f.act}"][data-id="${CSS.escape(f.id||"")}"]${f.v?`[data-v="${f.v}"]`:""}`;
+  m.innerHTML=bare?bare():SCREENS[r]();
+  m.className=!bare&&r==="oggi"?"wide":"";
+  document.body.classList.toggle("bare",!!bare);
+  $("nav").hidden=!!bare;
+  $("nav").innerHTML=NAV.map(([k,l,i])=>`<a href="#${k}" ${k===r?'aria-current="page"':""}>${ico(i)}${l}</a>`).join("");
+  if(key)m.querySelector(key)?.focus({preventScroll:true});   // ridisegnare non deve far perdere il fuoco
+  const now=mode+r;if(now!==shown){shown=now;scrollTo(0,0);}
+}
+const find=(l,id)=>state[l].find(x=>x.id===id);
+const ACT={
+  log:(id,v)=>log(id,v),
+  tick:(id,v)=>{const on=+v<countOf(id);if(!on)ui.pop=id;tick(id,on?-1:1);ui.pop=null;},
+  phase:setPhase,
+  idea:id=>{$("dlg").querySelector("[name=name]").value=id[0].toUpperCase()+id.slice(1);},
+  newBlock:()=>blockSheet(),editBlock:id=>blockSheet(find("blocks",id)),
+  newEntry:()=>entrySheet(),editEntry:id=>entrySheet(find("entries",id)),
+  newHabit:()=>habitSheet(),editHabit:id=>habitSheet(find("habits",id)),
+  newEx:()=>exerciseSheet(),editEx:id=>exerciseSheet(find("assigned",id)),
+  newMeet:()=>meetingSheet(),editMeet:id=>meetingSheet(find("meetings",id)),
+  editProfile:profileSheet,editPerson:id=>personSheet(find("people",id)),
+  exTab:id=>{ui.exTab=id;render();},diTab:id=>{ui.diTab=id;render();},more:()=>{ui.limit+=50;render();},
+  go:id=>location.hash=id,
+  install:async()=>{ui.install.prompt();await ui.install.userChoice;ui.install=null;render();},
+  retry:()=>boot(),
+  demo:()=>{state.uid=null;mode="start";render();},
+  signup:()=>{const email=$("auth").elements.email.value;ui.signup=!ui.signup;render();$("auth").elements.email.value=email;},
+  logout:async()=>{if(sb)await sb.auth.signOut();location.replace(location.pathname);},
+};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(b)ACT[b.dataset.act](b.dataset.id,b.dataset.v);});
+addEventListener("hashchange",()=>{if($("dlg").open)$("dlg").close();render();});
+document.addEventListener("submit",async e=>{
+  if(e.target.id!=="start")return;
+  e.preventDefault();
+  const f=new FormData(e.target),own=f.get("own").trim(),names=[...f.getAll("b"),...(own?[own]:[])],btn=e.target.querySelector(".btn");
+  if(!names.length){toast("Scegli o scrivi almeno un condizionamento");return;}
+  const goal=f.get("goal").trim(),rows=names.map(name=>({id:newId(),name,phase:"nigredo"}));
+  btn.disabled=true;
+  try{
+    if(cloud()){
+      await q(sb.from("blocks").insert(rows.map(r=>({...r,user_id:state.uid}))));
+      await q(sb.from("profiles").upsert({id:state.uid,goal,onboarded:true}));
+      await load();
+    }else{state.blocks=rows;state.goal=goal;seed();}
+    state.ready=true;mode="app";location.hash="oggi";render();
+  }catch(err){btn.disabled=false;toast(explain(err));}
+});
+
+/* accesso con email e password; l'avvio parte da onAuthStateChange */
+const AUTH_ERR={invalid_credentials:"Email o password non corretti.",user_already_exists:"Esiste già un account con questa email: entra.",
+  email_exists:"Esiste già un account con questa email: entra.",weak_password:"Password troppo debole: usane una più lunga.",
+  email_not_confirmed:"Conferma prima l'email dal link che hai ricevuto.",signup_disabled:"La creazione di nuovi account è disattivata.",
+  email_address_invalid:"Questa email non è valida.",over_email_send_rate_limit:"Troppe email inviate: riprova più tardi.",over_request_rate_limit:"Troppi tentativi: aspetta qualche minuto."};
+document.addEventListener("submit",async e=>{
+  if(e.target.id!=="auth")return;
+  e.preventDefault();
+  const {email,password,name}=Object.fromEntries(new FormData(e.target)),err=e.target.querySelector(".err"),btn=e.target.querySelector(".btn");
+  const show=t=>{err.textContent=t;err.hidden=false;};
+  btn.disabled=true;err.hidden=true;
+  try{
+    const {data,error}=ui.signup
+      ?await sb.auth.signUp({email:email.trim(),password,options:{data:{full_name:name.trim()},emailRedirectTo:location.origin+location.pathname}})
+      :await sb.auth.signInWithPassword({email:email.trim(),password});
+    if(error)show(AUTH_ERR[error.code]||(error.name==="AuthRetryableFetchError"?"Non riesco a collegarmi: controlla la connessione.":error.message));
+    else if(!data.session)show("Account creato: conferma l'email dal link che hai ricevuto, poi entra.");
+  }catch(x){show("Non riesco a collegarmi: "+x.message);}
+  finally{btn.disabled=false;}
+});
+
+/* ============================ AVVIO ============================ */
+async function boot(){
+  mode="loading";render();
+  try{await load();mode=state.ready?"app":"start";}
+  catch(e){console.error(e);mode="error";}
+  render();
+}
+render();
+if(sb){
+  // setTimeout: dentro questo callback non si possono fare altre chiamate a Supabase
+  sb.auth.onAuthStateChange((ev,session)=>{
+    if(session&&session.user.id!==state.uid){state.uid=session.user.id;setTimeout(boot,0);}
+    else if(!session&&mode==="loading"){mode="login";render();}
+  });
+}else{mode="login";render();}
+
+/* al ritorno nell'app: nuovo giorno e dati aggiornati, senza ricaricare */
+document.addEventListener("visibilitychange",async()=>{
+  if(document.hidden||mode!=="app"||$("dlg").open)return;
+  render();
+  if(cloud()&&Date.now()-loadedAt>6e4){try{await chain;await load();if(!$("dlg").open)render();}catch(e){console.warn(e);}}
+});
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();ui.install=e;if(location.hash==="#tu")render();});
+if("serviceWorker" in navigator&&isSecureContext)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
