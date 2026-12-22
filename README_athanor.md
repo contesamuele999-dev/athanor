@@ -17,7 +17,7 @@ L'app funziona in due modalità:
 ## 2. Esegui lo schema del database
 
 1. Nel pannello Supabase apri **SQL Editor → New query**.
-2. Incolla ed esegui (**Run**), in quest'ordine: `athanor_supabase_schema.sql`, `athanor_supabase_schema_v2.sql`, `athanor_supabase_schema_v3.sql`.
+2. Incolla ed esegui (**Run**), in quest'ordine: `athanor_supabase_schema.sql`, `athanor_supabase_schema_v2.sql`, `athanor_supabase_schema_v3.sql`, `athanor_supabase_schema_v4.sql`, `athanor_supabase_schema_v5.sql`, `athanor_supabase_schema_v6.sql`.
 
 Questo crea le tabelle `profiles`, `blocks`, `entries`, le policy di **Row Level Security** (ogni utente vede solo i propri dati), il trigger che genera il profilo alla registrazione e la view `opera_progress`.
 
@@ -57,6 +57,24 @@ Se apri il file direttamente (doppio click, senza server) o non hai configurato 
 
 ---
 
+## Modalità facilitata (notifiche)
+
+Da **Esercizi → Modalità facilitata** ognuno può ricevere promemoria a orari casuali, scegliendo quanti in media al giorno e in quale fascia oraria. Si attiva una volta sola per tutti:
+
+1. In Supabase, **SQL Editor**: esegui `athanor_supabase_schema_v6.sql`.
+2. Pubblica la funzione che spedisce le notifiche, dalla cartella del progetto:
+
+   ```bash
+   supabase login
+   supabase functions deploy promemoria --project-ref rghyyaganebjifhicfed --use-api
+   ```
+
+3. Pubblica l'app con `push.bat`.
+
+Non ci sono chiavi da copiare: la funzione le crea al primo avvio, entro 5 minuti. Con un altro progetto Supabase cambia l'indirizzo al punto 7 dello schema v6 e `supabase/config.toml`.
+
+Su iPhone serve iOS 16.4 o successivo e l'app installata nella schermata Home. Se le notifiche non arrivano, guarda **Edge Functions → promemoria → Logs**.
+
 ## PWA
 
 Il sito è la cartella `public/`. Su Netlify collega il repository GitHub (le impostazioni sono in `netlify.toml`); poi basta `push.bat` per pubblicare. In alternativa trascina `public/` su Netlify. Si installa da **Tu → Installa l'app** (Android, desktop) o da Safari → Condividi → Aggiungi alla schermata Home (iPhone). Offline l'app si apre, ma i dati richiedono la connessione.
@@ -72,7 +90,9 @@ Controllo della logica: `node test.mjs`.
 | `entries`  | Voci del Diario Alchemico: evento, emozione, intensità, interpretazione, trasmutazione, azione; `outcome` = `caduto` / `visto` / `superato` |
 | `meetings` | Incontri creati dall'admin |
 | `assigned_exercises`, `assigned_logs` | Esercizi assegnati (con `times_per_day`) e spunte per persona e giorno |
-| `habit_exercises`, `habit_logs` | Pratiche personali (con `times_per_day`) e spunte giornaliere |
+| `habit_exercises`, `habit_logs` | Esercizi personali (con `times_per_day`) e spunte giornaliere |
+| `reminders`, `push_subscriptions` | Modalità facilitata: impostazioni per persona e dispositivi che ricevono le notifiche |
+| `push_config` | Chiavi delle notifiche, illeggibili dagli utenti |
 
 La view `opera_progress` calcola la percentuale dell'**Opera Alchemica** combinando l'avanzamento dei blocchi (65%) e l'attività sul diario (35%).
 

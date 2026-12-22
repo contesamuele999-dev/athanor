@@ -1,0 +1,5 @@
+project_id = "rghyyaganebjifhicfed"
+
+# la chiama il cron del database, che si fa riconoscere con x-cron-secret
+[functions.promemoria]
+verify_jwt = false

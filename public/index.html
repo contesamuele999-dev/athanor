@@ -92,6 +92,12 @@ button.row{width:100%}
 .check[aria-pressed=true]{background:var(--oro);border-color:var(--oro);color:#1d1503}
 .late{color:var(--errore)}
 
+/* interruttore = checkbox nativa */
+.switch{appearance:none;flex:none;position:relative;width:54px;height:32px;border-radius:16px;background:var(--piombo-3);cursor:pointer}
+.switch::before{content:"";position:absolute;inset:4px auto 4px 4px;width:24px;border-radius:50%;background:var(--bianco);transition:translate .15s}
+.switch:checked{background:var(--oro)}.switch:checked::before{translate:22px 0;background:#1d1503}
+.switch:disabled{opacity:.5}
+
 /* chip = radio nativi */
 fieldset{border:0}
 .field{margin-bottom:18px;display:block}
@@ -244,8 +250,9 @@ function words(texts){
 
 /* ============================ STATO ============================ */
 const state={uid:null,role:"viandante",name:"Viandante",goal:"",ready:false,oldDb:false,
-  blocks:[],entries:[],meetings:[],assigned:[],habits:[],logs:[],people:[]};
-const ui={exTab:"miei",diTab:"voci",limit:50,pop:null,install:null};
+  blocks:[],entries:[],meetings:[],assigned:[],habits:[],logs:[],people:[],
+  rem:null,subs:[]};   /* rem: modalità facilitata; subs: dispositivi iscritti alle notifiche */
+const ui={exTab:"miei",diTab:"voci",limit:50,pop:null,install:null,push:null};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const newId=()=>crypto.randomUUID?crypto.randomUUID()
@@ -259,6 +266,8 @@ const hour=d=>fmt(d,{hour:"2-digit",minute:"2-digit"});
 const blockName=id=>state.blocks.find(b=>b.id===id)?.name;
 const times=x=>x.times_per_day||1;
 const free=x=>x.times_per_day===0; /* all'occorrenza: nessun obiettivo giornaliero */
+const standalone=()=>matchMedia("(display-mode:standalone)").matches||navigator.standalone;
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const plural=(n,a,b)=>n+" "+(n===1?a:b);
 
 let tt;
@@ -272,7 +281,7 @@ function toast(msg,actions=[]){
    Nello stato ci sono le righe del database così come sono. Senza account
    (modalità prova) le stesse operazioni restano solo in memoria. */
 const schemaErr=e=>["PGRST204","PGRST205","42703","42P01","23502"].includes(e?.code);
-const explain=e=>schemaErr(e)?"Il database va aggiornato: esegui in Supabase gli script SQL fino a athanor_supabase_schema_v5.sql."
+const explain=e=>schemaErr(e)?"Il database va aggiornato: esegui in Supabase gli script SQL fino a athanor_supabase_schema_v6.sql."
   :navigator.onLine===false?"Sei senza connessione: non salvato.":"Non salvato: "+(e?.message||"riprova.");
 async function q(p){const {data,error}=await p;if(error)throw error;return data;}
 
@@ -304,7 +313,7 @@ async function load(){
   const uid=state.uid,w=writes,since=ymd(addDays(-120));
   let old=false;
   const soft=p=>q(p).catch(e=>{if(schemaErr(e)){old=true;return [];}throw e;});
-  const [prof,blocks,entries,meetings,assigned,habits,hl,al,people]=await Promise.all([
+  const [prof,blocks,entries,meetings,assigned,habits,hl,al,people,rem,subs]=await Promise.all([
     q(sb.from("profiles").select("*").eq("id",uid).maybeSingle()),
     q(sb.from("blocks").select("*").eq("user_id",uid).order("created_at",{ascending:false})),
     q(sb.from("entries").select("*").eq("user_id",uid).order("created_at",{ascending:false})),
@@ -314,10 +323,14 @@ async function load(){
     soft(sb.from("habit_logs").select("*").eq("user_id",uid).gte("log_date",since).order("log_date",{ascending:false})),
     soft(sb.from("assigned_logs").select("*").gte("log_date",since).order("log_date",{ascending:false})),
     soft(sb.from("profiles").select("id,display_name,role,conductor_id").order("display_name")),
+    // senza lo schema v6 manca solo la modalità facilitata: il resto dell'app funziona
+    q(sb.from("reminders").select("*").eq("user_id",uid).maybeSingle()).then(r=>r||{...REM}).catch(e=>{if(schemaErr(e))return null;throw e;}),
+    q(sb.from("push_subscriptions").select("endpoint").eq("user_id",uid)).catch(e=>{if(schemaErr(e))return [];throw e;}),
   ]);
+  ui.push=(await pushSub().catch(()=>null))?.endpoint;
   loadedAt=Date.now();
   if(w!==writes)return;                       // nel frattempo hai segnato qualcosa: lo schermo è più aggiornato
-  Object.assign(state,{blocks,entries,meetings,assigned,habits,oldDb:old,people,
+  Object.assign(state,{blocks,entries,meetings,assigned,habits,oldDb:old,people,rem,subs:subs.map(s=>s.endpoint),
     role:prof?.role||"viandante",name:prof?.display_name||"Viandante",goal:prof?.goal||"",ready:!!prof?.onboarded,
     logs:[...hl.map(l=>({ex:l.habit_id,user:l.user_id,date:l.log_date,n:l.count??(l.done?1:0)})),
           ...al.map(l=>({ex:l.exercise_id,user:l.user_id,date:l.log_date,n:l.count}))]});
@@ -368,6 +381,59 @@ function tick(id,delta){
   render();
   if(d>0&&!free(x)&&n===times(x))toast(x.title+": completato per oggi");
 }
+
+/* ============================ MODALITÀ FACILITATA: promemoria a orari casuali ============================ */
+const REM={active:false,per_day:3,from_time:"09:00",to_time:"21:00"};
+const pushSub=async()=>"PushManager" in window?(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription():null;
+const pushHere=()=>!!ui.push&&state.subs.includes(ui.push);
+function setRem(patch){
+  const old=state.rem,row=state.rem={...old,...patch};
+  save(()=>q(sb.from("reminders").upsert({user_id:state.uid,active:row.active,per_day:row.per_day,from_time:row.from_time,to_time:row.to_time,
+    tz:Intl.DateTimeFormat().resolvedOptions().timeZone})),()=>state.rem=old);
+}
+/* iscrive questo dispositivo; il permesso va chiesto per primo, subito dopo il tocco */
+async function pushOn(){
+  if(!("PushManager" in window))throw{message:ios&&!standalone()?"su iPhone installa prima l'app: in Safari tocca Condividi, poi «Aggiungi alla schermata Home»."
+    :"questo browser non riceve notifiche."};
+  if(await Notification.requestPermission()!=="granted")throw{message:"le notifiche sono bloccate: consentile nelle impostazioni del browser o del telefono."};
+  const key=await q(sb.rpc("push_key"));
+  if(!key)throw{message:"il servizio di notifiche non è ancora pronto, riprova tra qualche minuto."};
+  await (await pushSub())?.unsubscribe();   // un'iscrizione rimasta da un altro account non è riutilizzabile
+  const sub=(await (await navigator.serviceWorker.ready).pushManager.subscribe({userVisibleOnly:true,
+    applicationServerKey:Uint8Array.from(atob(key.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))})).toJSON();
+  await q(sb.from("push_subscriptions").insert({endpoint:sub.endpoint,user_id:state.uid,...sub.keys}));
+  writes++;ui.push=sub.endpoint;state.subs.push(sub.endpoint);
+}
+async function remToggle(on){
+  try{
+    if(on&&!pushHere()){toast("Attivo le notifiche, può volerci qualche secondo");await pushOn();}
+    if(on!==state.rem.active)setRem({active:on});
+    toast(on?"Ci penso io a ricordartelo":"Promemoria disattivati");
+  }catch(e){console.error(e);toast("Non attivata: "+(schemaErr(e)?explain(e):e.message||"riprova."));}
+  render();
+}
+function remBox(){
+  const r=state.rem,on=r?.active;
+  return `<section class="note" style="margin-top:0"><label class="row" style="padding:0;min-height:44px;cursor:pointer"><span class="grow name">Modalità facilitata</span>
+    <input type="checkbox" role="switch" class="switch" data-rem="active" ${on?"checked":""} ${r?"":"disabled"}></label>
+    <p class="dim">${r?"Ti ricordo io quando fare un esercizio, a orari casuali durante la giornata."
+      :cloud()?"Non ancora disponibile: esegui athanor_supabase_schema_v6.sql in Supabase.":"Ti ricorda gli esercizi a orari casuali. Serve un account."}</p>
+    ${on?`${pushHere()?"":`<p style="margin-top:12px">Questo dispositivo non riceve i promemoria. ${act("Ricevili anche qui","pushHere")}</p>`}
+    <div style="margin-top:16px" data-rembox>${set("Quante notifiche al giorno, in media",radios("per_day",[1,2,3,4,5,6,8,10].map(n=>[n,n]),r.per_day))}
+    <div class="two">${field("Dalle",`<input type="time" name="from_time" required value="${r.from_time.slice(0,5)}">`)}${field("Alle",`<input type="time" name="to_time" required value="${r.to_time.slice(0,5)}">`)}</div>
+    <p class="err" role="alert" hidden></p></div>`:""}</section>`;
+}
+document.addEventListener("change",e=>{
+  const t=e.target,box=t.closest("[data-rembox]");
+  if(t.dataset.rem){t.disabled=true;remToggle(t.checked);return;}
+  if(!box)return;
+  if(t.name==="per_day"){setRem({per_day:+t.value});return;}
+  // niente render: chi sta scrivendo l'orario non deve perdere il fuoco
+  const [a,b]=[...box.querySelectorAll("[type=time]")].map(i=>i.value),min=v=>v.slice(0,2)*60+ +v.slice(3),ok=a&&b&&min(b)-min(a)>=60;
+  const err=box.querySelector(".err");err.hidden=ok;
+  err.textContent=ok?"":"Non salvato: la fascia deve durare almeno un'ora e finire entro la mezzanotte.";
+  if(ok)setRem({from_time:a,to_time:b});
+});
 
 /* ============================ CONDIZIONAMENTI: un tocco ============================ */
 function log(blockId,outcome){
@@ -457,16 +523,16 @@ function entrySheet(e){
     onDelete:isNew?null:async()=>{await del("entries",e.id);toast("Voce eliminata");}});
 }
 function habitSheet(h){
-  sheet({title:h?"Modifica pratica":"Nuova pratica",
+  sheet({title:h?"Modifica esercizio personale":"Nuovo esercizio personale",
     body:field("Titolo",`<input name="title" required maxlength="120" value="${esc(h?.title)}" placeholder="Es. 5 minuti di respiro consapevole">`)
       +timesField(h?.times_per_day)+field("Nota",area("note",h?.note,"Quando o come")),
     onSave:async v=>{
       const row={id:h?.id,title:v.title.trim(),note:v.note.trim(),times_per_day:+v.times_per_day};
       if(cloud())row.user_id=state.uid;
-      await put("habit_exercises",row);toast(h?"Modifiche salvate":"Pratica creata");
+      await put("habit_exercises",row);toast(h?"Modifiche salvate":"Esercizio creato");
     },
-    onDelete:h&&(async()=>{await del("habit_exercises",h.id);toast("Pratica eliminata");}),
-    sure:"Eliminare la pratica e tutte le sue spunte?"});
+    onDelete:h&&(async()=>{await del("habit_exercises",h.id);toast("Esercizio eliminato");}),
+    sure:"Eliminare l'esercizio e tutte le sue spunte?"});
 }
 function exerciseSheet(a){
   sheet({title:a?"Modifica esercizio":"Nuovo esercizio",submit:a?"Salva":"Assegna esercizio",
@@ -557,7 +623,7 @@ function scOggi(){
   const start=new Date(ymd()+"T00:00"),list=todo(),goal=list.filter(x=>!free(x)),done=goal.reduce((s,x)=>s+Math.min(countOf(x.id),times(x)),0),tot=goal.reduce((s,x)=>s+times(x),0);
   const next=upcoming()[0],quote=QUOTES[new Date().getDate()%QUOTES.length],used=state.entries.some(e=>e.outcome);
   return `<h1 class="cap">${fmt(new Date(),{weekday:"long",day:"numeric",month:"long"})}</h1>
-  ${state.oldDb?'<p class="note" style="margin-top:16px">Il database va aggiornato: esegui nell\'SQL Editor di Supabase gli script fino a athanor_supabase_schema_v5.sql. Fino ad allora spunte e annotazioni rapide non si salvano.</p>':""}
+  ${state.oldDb?'<p class="note" style="margin-top:16px">Il database va aggiornato: esegui nell\'SQL Editor di Supabase gli script fino a athanor_supabase_schema_v6.sql. Fino ad allora spunte e annotazioni rapide non si salvano.</p>':""}
   <div class="split">
   <section><div class="head" style="align-items:end"><h2>Cosa è scattato?</h2>${state.blocks.length?`<div class="cols" aria-hidden="true">${Object.values(OUT).map(o=>`<span>${o.l}</span>`).join("")}</div>`:""}</div>
     <ul class="list">${state.blocks.map(b=>{
@@ -570,7 +636,7 @@ function scOggi(){
   </section>
   <div><section>${headRow("Esercizi di oggi",tot?`<span class="dim">${done} di ${tot}</span>`:"")}
     <ul class="list">${list.map(x=>exRow(x)).join("")}</ul>
-    ${list.length?"":`<p class="dim">Nessun esercizio per oggi.</p>${act("Nuova pratica","newHabit")}`}
+    ${list.length?"":`<p class="dim">Nessun esercizio per oggi.</p>${act("Nuovo esercizio","newHabit")}`}
   </section>
   <section>${headRow("Prossimo incontro",act(isAdmin()?"Gestisci":"Vedi tutti","go","incontri"))}
     ${next?`<ul class="list">${meetRow(next)}</ul>`:'<p class="dim">Nessun incontro in programma.</p>'}</section></div>
@@ -593,10 +659,10 @@ function scEsercizi(){
       :'<p class="dim">Non hai ancora assegnato esercizi.</p>');
   }
   const active=mine().filter(a=>!expired(a)),old=mine().filter(expired);
-  return headRow("Esercizi","","h1")+seg+`
+  return headRow("Esercizi","","h1")+seg+remBox()+`
   ${headRow("Assegnati a te")}${active.length?`<ul class="list">${active.map(a=>exRow(a,admin)).join("")}</ul>`:'<p class="dim">Nessun esercizio attivo.</p>'}
-  <section>${headRow("Pratiche personali",act("Nuova pratica","newHabit"))}
-  ${state.habits.length?`<ul class="list">${state.habits.map(h=>exRow(h)).join("")}</ul>`:'<p class="dim">Crea una pratica e scegli quante volte ripeterla ogni giorno.</p>'}</section>
+  <section>${headRow("Esercizi personali",act("Nuovo esercizio","newHabit"))}
+  ${state.habits.length?`<ul class="list">${state.habits.map(h=>exRow(h)).join("")}</ul>`:'<p class="dim">Crea un esercizio per te e scegli quante volte ripeterlo ogni giorno.</p>'}</section>
   ${old.length?`<section>${headRow("Scaduti")}<ul class="list">${old.map(a=>exRow(a,admin)).join("")}</ul></section>`:""}`;
 }
 
@@ -660,14 +726,12 @@ function scTu(){
   const days=new Set([...state.entries.map(e=>ymd(e.created_at)),...state.logs.filter(l=>l.user===state.uid&&l.n>0).map(l=>l.date)]);
   const t=tally(state.entries),ex=state.logs.filter(l=>l.user===state.uid).reduce((s,l)=>s+l.n,0);
   const people=state.people.filter(p=>p.id!==state.uid);
-  const standalone=matchMedia("(display-mode:standalone)").matches||navigator.standalone;
-  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
   return headRow(esc(state.name),act("Modifica","editProfile"),"h1")+`
   ${state.goal?`<p style="font:19px/1.4 var(--serif);margin-bottom:26px">${esc(state.goal)}</p>`:""}
   <dl class="stats"><dt>Giorni di fila</dt><dd>${streak(days)}</dd><dt>Condizionamenti superati</dt><dd>${t.superato} su ${t.tot}</dd>
     <dt>Spunte negli ultimi 4 mesi</dt><dd>${ex}</dd><dt>Trasformati (Rubedo)</dt><dd>${state.blocks.filter(b=>b.phase==="rubedo").length} su ${state.blocks.length}</dd></dl>
   <section style="display:grid;gap:10px">${act("Incontri","go","incontri","btn quiet")}
-  ${standalone?"":ui.install?act("Installa l'app","install","","btn quiet"):ios?'<p class="note" style="margin:0">Per installare l\'app: in Safari tocca Condividi, poi «Aggiungi alla schermata Home».</p>':""}
+  ${standalone()?"":ui.install?act("Installa l'app","install","","btn quiet"):ios?'<p class="note" style="margin:0">Per installare l\'app: in Safari tocca Condividi, poi «Aggiungi alla schermata Home».</p>':""}
   ${act(cloud()?"Esci dall'account":"Torna all'accesso","logout","","btn quiet")}</section>
   ${isAdmin()?`<section>${headRow("Persone")}${people.length?`<ul class="list">${people.map(p=>`<li><button class="row" data-act="editPerson" data-id="${esc(p.id)}"><span class="grow"><span class="name">${esc(p.display_name)}</span><br><span class="dim">${roleLabel(p)}</span></span><span class="link" style="display:grid;place-items:center">Modifica</span></button></li>`).join("")}</ul>`:'<p class="dim">Nessun altro iscritto.</p>'}</section>`:""}
   ${cloud()?"":'<p class="dim" style="margin-top:14px">Modalità prova: i dati spariscono quando chiudi o ricarichi.</p>'}`;
@@ -721,12 +785,18 @@ const ACT={
   newMeet:()=>meetingSheet(),editMeet:id=>meetingSheet(find("meetings",id)),
   editProfile:profileSheet,editPerson:id=>personSheet(find("people",id)),
   exTab:id=>{ui.exTab=id;render();},diTab:id=>{ui.diTab=id;render();},more:()=>{ui.limit+=50;render();},
+  pushHere:()=>remToggle(true),
   go:id=>location.hash=id,
   install:async()=>{ui.install.prompt();await ui.install.userChoice;ui.install=null;render();},
   retry:()=>boot(),
   demo:()=>{state.uid=null;mode="start";render();},
   signup:()=>{const email=$("auth").elements.email.value;ui.signup=!ui.signup;render();$("auth").elements.email.value=email;},
-  logout:async()=>{if(sb)await sb.auth.signOut();location.replace(location.pathname);},
+  logout:async()=>{
+    if(cloud())try{   // da qui in poi questo dispositivo non deve ricevere i promemoria dell'account
+      const s=await pushSub();
+      if(s){await s.unsubscribe();await q(sb.from("push_subscriptions").delete().eq("endpoint",s.endpoint));}
+    }catch(e){console.warn(e);}
+    if(sb)await sb.auth.signOut();location.replace(location.pathname);},
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(b)ACT[b.dataset.act](b.dataset.id,b.dataset.v);});
 addEventListener("hashchange",()=>{if($("dlg").open)$("dlg").close();render();});
@@ -792,6 +862,7 @@ document.addEventListener("visibilitychange",async()=>{
 });
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();ui.install=e;if(location.hash==="#tu")render();});
 if("serviceWorker" in navigator&&isSecureContext)navigator.serviceWorker.register("sw.js");
+navigator.serviceWorker?.addEventListener("message",e=>{if(e.data==="esercizi")location.hash="esercizi";});
 </script>
 </body>
 </html>

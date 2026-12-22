@@ -22,3 +22,19 @@ self.addEventListener("fetch", e => {
   // rete prima, così gli aggiornamenti arrivano subito; cache se manca la connessione
   e.respondWith(net.catch(async () => (await caches.match(key)) || Response.error()));
 });
+
+/* Modalità facilitata: mostra il promemoria; al tocco apre gli esercizi. */
+self.addEventListener("push", e => {
+  const { title = "Athanor", body } = e.data?.json() || {};
+  // stesso tag: un promemoria nuovo sostituisce quello non ancora letto
+  e.waitUntil(self.registration.showNotification(title, {
+    body: body || "È un buon momento per farlo.", icon: "icons/icon-192.png", tag: "esercizio", renotify: true }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then(async ([c]) => {
+    if (!c) return self.clients.openWindow("./#esercizi");
+    await c.focus();
+    c.postMessage("esercizi");
+  }));
+});
